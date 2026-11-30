@@ -1,0 +1,23 @@
+name: Official URLs & Ruleset Freshness
+
+on:
+  schedule:
+    # Weekly on Monday at 07:00 UTC
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+jobs:
+  check-urls-and-freshness:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check official URLs and ruleset freshness
+        run: node scripts/check-urls.mjs --check-freshness

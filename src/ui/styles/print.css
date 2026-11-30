@@ -1,0 +1,82 @@
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff;
+    color: #000000;
+    font-size: 11pt;
+  }
+
+  .no-print,
+  .lang-switcher,
+  .mobile-drawer-toggle,
+  .btn-row,
+  .export-bar-card,
+  .modal-backdrop,
+  .skip-link {
+    display: none !important;
+  }
+
+  .card,
+  .timeline-panel,
+  .reat2-box {
+    box-shadow: none !important;
+    border: 1px solid #999999 !important;
+  }
+
+  .milestone-card {
+    border: 1px solid #999999 !important;
+    border-left: 4px solid #333333 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding: 0.65rem 0.8rem;
+  }
+
+  .milestone-preview {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  .print-only {
+    display: block !important;
+    margin-top: 0.5rem;
+    font-size: 9.5pt;
+    color: #111111;
+  }
+
+  .app-shell.is-disclaimer-locked main,
+  .app-shell.is-ruleset-expired main {
+    display: none !important;
+  }
+
+  .app-shell.is-disclaimer-locked:not(.is-ruleset-expired) .print-locked-notice,
+  .app-shell.is-ruleset-expired .print-expired-notice {
+    display: block !important;
+    margin: 16mm;
+    padding: 8mm;
+    border: 2px solid #000000;
+    font-size: 12pt;
+    font-weight: 700;
+  }
+
+  .app-shell.is-ruleset-expired .print-consent-stamp {
+    display: none !important;
+  }
+
+  .print-consent-stamp {
+    margin: 6mm 0;
+    padding: 3mm 4mm;
+    border: 1px solid #333333;
+    font-size: 9.5pt;
+    font-weight: 700;
+  }
+
+  a[href]::after {
+    content: ' (' attr(href) ')';
+    font-size: 8.5pt;
+    color: #333333;
+  }
+}
