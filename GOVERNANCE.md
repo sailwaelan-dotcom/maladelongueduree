@@ -55,6 +55,14 @@ L'ouverture au public est pilotée par deux verrous dans `src/rules/registry.ts`
 2. `public/_headers` est copié vers `dist/_headers` et applique `X-Robots-Tag: noindex, nofollow, noarchive`, CSP stricte et `Cache-Control`.
 3. Activer **Cloudflare Access** (Zero Trust) devant l'URL de prévisualisation/bêta pour restreindre l'accès aux relecteurs.
 
+### Option A bis — Bêta temporaire sans carte bancaire (Firebase Hosting Preview Channel)
+1. La configuration `firebase.json` sert `dist/` avec `trailingSlash: true`, `X-Robots-Tag: noindex, nofollow, noarchive` et les mêmes en-têtes CSP/sécurité.
+2. Déployer uniquement sur un **canal de prévisualisation éphémère** (sans publier sur le canal `live`) :
+   ```bash
+   firebase hosting:channel:deploy beta --expires 30d --project <project-id>
+   ```
+3. **Limites à connaître** : cette option s'appuie sur une URL aléatoire à expiration automatique (30 jours) + `noindex`, mais n'offre **pas** de barrière d'authentification comme Cloudflare Access. Ne jamais utiliser ce canal pour une ouverture grand public, et le supprimer dès la fin des relectures (`firebase hosting:channel:delete beta --project <project-id>`).
+
 ### Option B — Production sur hébergeur statique européen (Apache / Nginx)
 1. Copier le contenu de `dist/` sur le serveur.
 2. Utiliser les modèles dans `deploy/` (`deploy/apache.htaccess` ou `deploy/nginx.conf` + `deploy/nginx-security-headers.conf`).

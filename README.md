@@ -23,7 +23,7 @@ Le projet est actuellement au stade de **prototype v1 durci (Palier 0 complet)**
 - [ ] **1. Validation terrain FR/NL (`VALIDATION.md`)** : faire relire les **12 zones grises (`G-01` à `G-12`)** et la terminologie FR/NL par **au moins 1 médecin généraliste et 1 assistant social de mutuelle par langue** (`FR` et `NL`), puis consigner les sign-offs dans `VALIDATION.md`.
 - [ ] **2. Portage / adoption par une ASBL ou organisation existante** : transférer la gouvernance et l'hébergement à une structure associative ou institutionnelle assurant le cadre légal (loi du 3 juillet 2005 sur le volontariat, continuité de la veille juridique ; voir [GOVERNANCE.md](GOVERNANCE.md)).
 - [ ] **3. Veille *Moniteur belge* (ReAT II & AR d'exécution)** : suivre la publication effective de la loi ReAT II et des arrêtés royaux correspondants, puis activer progressivement les drapeaux `REAT_II_FLAGS` et mettre à jour les dates de fraîcheur.
-- [ ] **4. Déploiement progressif** : déployer d'abord en **bêta fermée** (Cloudflare Pages + Cloudflare Access ou équivalent), vérifier les en-têtes de sécurité et les 404 localisées, puis basculer `IS_PUBLIC_RELEASE = true` et `VALIDATION_STATUS[locale] = 'validated'` **par langue validée** (`isLocalePublic`).
+- [ ] **4. Déploiement progressif** : déployer d'abord en **bêta fermée** (Cloudflare Pages + Cloudflare Access, ou canal de prévisualisation temporaire Firebase Hosting via `firebase.json` pour les relectures sans carte bancaire), vérifier les en-têtes de sécurité et les 404 localisées, puis basculer `IS_PUBLIC_RELEASE = true` et `VALIDATION_STATUS[locale] = 'validated'` **par langue validée** (`isLocalePublic`).
 
 ---
 
