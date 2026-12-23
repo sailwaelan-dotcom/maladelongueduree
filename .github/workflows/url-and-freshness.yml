@@ -7,17 +7,36 @@ on:
   workflow_dispatch:
 
 jobs:
-  check-urls-and-freshness:
+  check-freshness:
+    name: Ruleset freshness
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
-      - name: Check official URLs and ruleset freshness
-        run: node scripts/check-urls.mjs --check-freshness
+      - name: Check ruleset freshness
+        run: node scripts/check-urls.mjs --freshness-only
+
+  check-urls:
+    name: Official URLs reachability
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check official URLs
+        run: node scripts/check-urls.mjs
