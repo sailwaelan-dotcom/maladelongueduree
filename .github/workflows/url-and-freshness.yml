@@ -38,5 +38,8 @@ jobs:
         with:
           node-version: 22
 
+      # Belgian federal firewalls (Smals, Level27) intermittently drop US AWS/Azure runner IPs.
+      # HTTP 4xx/5xx, DNS, TLS errors and total outages stay strictly blocking;
+      # local `npm run check:urls` remains 100% strict.
       - name: Check official URLs
-        run: node scripts/check-urls.mjs
+        run: node scripts/check-urls.mjs --warn-on-transport-errors

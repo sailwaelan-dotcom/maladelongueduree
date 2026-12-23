@@ -46,7 +46,7 @@
   - **Déploiement & CI :**
     - En-têtes Cloudflare Pages / Netlify dans `public/_headers` (format strict sans commentaire `#` indenté, directives `Cache-Control` disjointes entre HTML/meta `no-cache, must-revalidate` et `/assets/*` `immutable`).
     - Modèles de serveur européen dans `deploy/` (`apache.htaccess`, `nginx-security-headers.conf`, `nginx.conf`) avec routage des 404 localisées et exemption `.well-known/acme-challenge/`.
-    - Vérifications automatisées : `scripts/verify-dist.mjs` (contrôle de `dist/`, drapeaux bêta, zéro `style="..."`, zéro `file:///`, intégrité des assets) et `scripts/check-urls.mjs` (contrôle hebdomadaire des URLs officielles + `--check-freshness`).
+    - Vérifications automatisées : `scripts/verify-dist.mjs` (contrôle de `dist/`, drapeaux bêta, zéro `style="..."`, zéro `file:///`, intégrité des assets) et `scripts/check-urls.mjs` (contrôle hebdomadaire séparé en CI : `--freshness-only` strictement bloquant + `--warn-on-transport-errors` pour les runners cloud US avec *Job Summary* GitHub, les erreurs HTTP/DNS/TLS et `npm run check:urls` en local restant 100 % stricts).
 
 ---
 

@@ -32,7 +32,23 @@ const TIMEOUT_ERROR_CODES = new Set([
   'UND_ERR_BODY_TIMEOUT',
 ]);
 
-const SOCKET_ERROR_CODES = new Set(['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE']);
+const DNS_ERROR_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'EAI_NODATA', 'ENODATA']);
+const TLS_ERROR_CODE_RE = /^(CERT_|DEPTH_ZERO_|SELF_SIGNED_|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_)/i;
+const TLS_ERROR_MESSAGE_RE = /certificate|ssl|tls/i;
+const SOCKET_ERROR_CODES = new Set(['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE', 'ECONNABORTED']);
+const TRANSPORT_WARNING_KINDS = new Set(['timeout', 'socket', 'host_unreachable']);
+
+function appendStepSummary(markdown) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) {
+    return;
+  }
+  fs.appendFileSync(summaryPath, `${markdown}\n`, 'utf8');
+}
+
+function escapeMarkdownCell(value) {
+  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
 
 function extractUrls(sourceText) {
   const matches = sourceText.match(/https:\/\/[^\s'"`<>)]+/g) ?? [];
@@ -68,6 +84,17 @@ function checkFreshness(sourceText) {
     console.error(
       `[freshness] FAIL: today (${todayIso}) is within 7 days of or past RULES_HARD_EXPIRE_AT (${hardExpireAt}).`
     );
+    appendStepSummary(
+      [
+        '### Ruleset Freshness',
+        '',
+        `- **Status:** FAIL (within 7 days of or past \`RULES_HARD_EXPIRE_AT\`)`,
+        `- **Today:** \`${todayIso}\``,
+        `- **Soft review by:** \`${softReviewBy}\``,
+        `- **Hard expire at:** \`${hardExpireAt}\``,
+        '',
+      ].join('\n')
+    );
     return false;
   }
 
@@ -75,8 +102,30 @@ function checkFreshness(sourceText) {
     console.warn(
       `[freshness] WARN: today (${todayIso}) is past RULES_SOFT_REVIEW_BY (${softReviewBy}). Plan a legal review.`
     );
+    appendStepSummary(
+      [
+        '### Ruleset Freshness',
+        '',
+        `- **Status:** WARN (past \`RULES_SOFT_REVIEW_BY\`, plan a legal review)`,
+        `- **Today:** \`${todayIso}\``,
+        `- **Soft review by:** \`${softReviewBy}\``,
+        `- **Hard expire at:** \`${hardExpireAt}\``,
+        '',
+      ].join('\n')
+    );
   } else {
     console.log('[freshness] OK: ruleset is within freshness window.');
+    appendStepSummary(
+      [
+        '### Ruleset Freshness',
+        '',
+        `- **Status:** OK`,
+        `- **Today:** \`${todayIso}\``,
+        `- **Soft review by:** \`${softReviewBy}\``,
+        `- **Hard expire at:** \`${hardExpireAt}\``,
+        '',
+      ].join('\n')
+    );
   }
   return true;
 }
@@ -131,29 +180,36 @@ function classifyError(err, depth = 0) {
     return 'network';
   }
 
-  if (err.name === 'TimeoutError') {
-    return 'timeout';
-  }
-
   const code = typeof err.code === 'string' ? err.code : '';
-  if (TIMEOUT_ERROR_CODES.has(code)) {
-    return 'timeout';
+  const message = typeof err.message === 'string' ? err.message : '';
+
+  if (DNS_ERROR_CODES.has(code)) {
+    return 'dns';
   }
-  if (SOCKET_ERROR_CODES.has(code)) {
-    return 'socket';
+  if (TLS_ERROR_CODE_RE.test(code) || TLS_ERROR_MESSAGE_RE.test(message)) {
+    return 'tls';
   }
 
-  const message = typeof err.message === 'string' ? err.message : '';
-  if (/other side closed|socket/i.test(message)) {
+  if (err.name === 'TimeoutError' || TIMEOUT_ERROR_CODES.has(code)) {
+    return 'timeout';
+  }
+  if (SOCKET_ERROR_CODES.has(code) || /other side closed|socket/i.test(message)) {
     return 'socket';
   }
 
   if (Array.isArray(err.errors)) {
-    for (const subErr of err.errors) {
-      const subKind = classifyError(subErr, depth + 1);
-      if (subKind === 'timeout' || subKind === 'socket') {
-        return subKind;
-      }
+    const subKinds = err.errors.map((subErr) => classifyError(subErr, depth + 1));
+    if (subKinds.includes('dns')) {
+      return 'dns';
+    }
+    if (subKinds.includes('tls')) {
+      return 'tls';
+    }
+    if (subKinds.includes('timeout')) {
+      return 'timeout';
+    }
+    if (subKinds.includes('socket')) {
+      return 'socket';
     }
   }
 
@@ -351,6 +407,7 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const freshnessOnly = args.has('--freshness-only');
   const shouldCheckFreshness = freshnessOnly || args.has('--check-freshness');
+  const warnOnTransportErrors = args.has('--warn-on-transport-errors');
 
   const sourceText = fs.readFileSync(REGISTRY_PATH, 'utf8');
   let exitCode = 0;
@@ -376,45 +433,108 @@ async function main() {
   const orderedEntries = interleaveUrlsByBackend(urls);
   const results = await runPool(orderedEntries, MAX_CONCURRENCY, checkSingleUrl);
 
-  let failures = 0;
-  let httpFailures = 0;
-  let transportFailures = 0;
-  let circuitBrokenCount = 0;
-  let warnings = 0;
+  let passedCount = 0;
+  let allowlistedWarnings = 0;
+  const hardFailureResults = [];
+  const transportFailureResults = [];
+
+  for (const result of results) {
+    if (result.ok) {
+      passedCount += 1;
+      if (result.warn) {
+        allowlistedWarnings += 1;
+      }
+    } else if (TRANSPORT_WARNING_KINDS.has(result.errorKind)) {
+      transportFailureResults.push(result);
+    } else {
+      hardFailureResults.push(result);
+    }
+  }
+
+  const downgradeTransport = warnOnTransportErrors && passedCount > 0;
 
   for (const result of results) {
     if (result.ok && result.warn) {
-      warnings += 1;
       console.warn(`[WARN] ${result.status} (anti-bot allowlisted) ${result.url}`);
     } else if (result.ok) {
       console.log(`[OK]   ${result.status} ${result.url}`);
+    } else if (downgradeTransport && TRANSPORT_WARNING_KINDS.has(result.errorKind)) {
+      console.warn(`[WARN-TRANSPORT] ${result.error} ${result.url}`);
     } else {
-      failures += 1;
-      if (result.errorKind === 'http') {
-        httpFailures += 1;
-      } else {
-        transportFailures += 1;
-        if (result.errorKind === 'host_unreachable') {
-          circuitBrokenCount += 1;
-        }
-      }
       console.error(`[FAIL] ${result.error} ${result.url}`);
     }
   }
 
-  console.log(
-    `[urls] Summary: ${results.length - failures} passed (${warnings} allowlisted warnings), ${failures} failed (${httpFailures} HTTP, ${transportFailures} network/timeout).`
-  );
+  const httpFailures = hardFailureResults.filter((r) => r.errorKind === 'http').length;
+  const otherHardFailures = hardFailureResults.length - httpFailures;
 
-  if ((circuitBrokenCount > 0 || transportFailures > 0) && httpFailures === 0) {
+  const summaryLines = [
+    '### Official URLs Reachability',
+    '',
+    `- **Passed:** ${passedCount} (${allowlistedWarnings} allowlisted warning(s))`,
+    `- **Hard failed:** ${hardFailureResults.length} (${httpFailures} HTTP, ${otherHardFailures} DNS/TLS/other)`,
+    `- **Transport warnings/errors:** ${transportFailureResults.length}`,
+  ];
+
+  if (downgradeTransport) {
     console.log(
-      '[urls] Note: Transport/timeout failures from CI runners may reflect Belgian federal firewall/WAF filtering of US cloud IPs. Verify locally with: npm run check:urls'
+      `[urls] Summary: ${passedCount} passed (${allowlistedWarnings} allowlisted warnings), ${hardFailureResults.length} hard failed (${httpFailures} HTTP, ${otherHardFailures} DNS/TLS/other), ${transportFailureResults.length} transport warnings (non-blocking in CI).`
+    );
+
+    if (transportFailureResults.length > 0) {
+      const affectedHosts = [...new Set(transportFailureResults.map((r) => new URL(r.url).host))];
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        console.log(
+          `::warning title=Cloud runner transport block::${transportFailureResults.length} URL(s) unreachable from CI runner (${affectedHosts.join(', ')}) due to transport/timeout errors. Run "npm run check:urls" locally from EU to verify.`
+        );
+      }
+      summaryLines.push(
+        `- **Note:** Transport/timeout errors from US cloud CI runners are reported as non-blocking warnings. Verify locally from Belgium/EU with \`npm run check:urls\`.`
+      );
+    }
+
+    if (hardFailureResults.length > 0) {
+      exitCode = 1;
+    }
+  } else {
+    const totalFailed = hardFailureResults.length + transportFailureResults.length;
+    console.log(
+      `[urls] Summary: ${passedCount} passed (${allowlistedWarnings} allowlisted warnings), ${totalFailed} failed (${httpFailures} HTTP, ${otherHardFailures} DNS/TLS/other, ${transportFailureResults.length} transport/timeout).`
+    );
+
+    if (transportFailureResults.length > 0 && hardFailureResults.length === 0) {
+      console.log(
+        '[urls] Note: Transport/timeout failures from CI runners may reflect Belgian federal firewall/WAF filtering of US cloud IPs. Verify locally with: npm run check:urls'
+      );
+    }
+
+    if (totalFailed > 0) {
+      exitCode = 1;
+    }
+  }
+
+  const issueRows = [
+    ...hardFailureResults.map((r) => ({ severity: 'FAIL', result: r })),
+    ...transportFailureResults.map((r) => ({
+      severity: downgradeTransport ? 'WARN' : 'FAIL',
+      result: r,
+    })),
+  ];
+
+  if (issueRows.length > 0) {
+    summaryLines.push(
+      '',
+      '| Severity | Kind | Host | Detail | URL |',
+      '| :--- | :--- | :--- | :--- | :--- |',
+      ...issueRows.map(({ severity, result }) => {
+        const host = new URL(result.url).host;
+        return `| ${severity} | \`${escapeMarkdownCell(result.errorKind)}\` | \`${escapeMarkdownCell(host)}\` | ${escapeMarkdownCell(result.error)} | ${escapeMarkdownCell(result.url)} |`;
+      })
     );
   }
 
-  if (failures > 0) {
-    exitCode = 1;
-  }
+  summaryLines.push('');
+  appendStepSummary(summaryLines.join('\n'));
 
   process.exit(exitCode);
 }

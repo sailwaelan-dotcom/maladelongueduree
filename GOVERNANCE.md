@@ -8,7 +8,7 @@ Ce document décrit les procédures opérationnelles pour maintenir `maladelongu
 
 Le moteur repose sur des constantes de fraîcheur et des drapeaux explicites dans `src/rules/registry.ts` :
 
-1. **Détection** : surveillance hebdomadaire du *Moniteur belge* (`ejustice.just.fgov.be`), des publications INAMI/RIZIV et du workflow GitHub Actions `.github/workflows/url-and-freshness.yml` (`node scripts/check-urls.mjs --check-freshness`).
+1. **Détection** : surveillance hebdomadaire du *Moniteur belge* (`ejustice.just.fgov.be`), des publications INAMI/RIZIV et du workflow GitHub Actions `.github/workflows/url-and-freshness.yml`, séparé en deux jobs distincts : `check-freshness` (`node scripts/check-urls.mjs --freshness-only`, strictement bloquant) et `check-urls` (`node scripts/check-urls.mjs --warn-on-transport-errors`, strictement bloquant sur les erreurs HTTP/DNS/TLS ou une panne totale, tout en déclassant les coupures réseau/timeouts imposés par les pare-feu fédéraux belges — Smals, Level27 — aux IP cloud américaines AWS/Azure en avertissements visibles + résumé *Job Summary*).
 2. **Pull Request dédiée** :
    - Mettre à jour `RULES.md` avec la référence NUMAC et les liens ELI FR/NL (`/eli/.../justel`).
    - Adapter le moteur (`src/rules/registry.ts`, `src/rules/engine.ts`) et les traductions (`src/i18n/fr.ts`, `src/i18n/nl.ts`).
@@ -20,7 +20,7 @@ Le moteur repose sur des constantes de fraîcheur et des drapeaux explicites dan
    - `RULES_VERIFIED_AT` : date du jour de vérification (`YYYY-MM-DD`).
    - `RULES_SOFT_REVIEW_BY` : échéance de relecture préventive (généralement +1 à +2 mois).
    - `RULES_HARD_EXPIRE_AT` : date couperet au-delà de laquelle les exports `.ics`/PDF sont bloqués et la CI échoue (`today >= hard - 7j`).
-5. **Validation CI & déploiement** : `npm run typecheck && npm test && npm run build && npm run verify:dist`.
+5. **Validation CI & déploiement** : `npm run typecheck && npm test && npm run build && npm run verify:dist`, puis `npm run check:urls` en local depuis l'Europe/Belgique (contrôle 100 % strict des 60 URLs officielles sans filtrage IP cloud US).
 
 ---
 

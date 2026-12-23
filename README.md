@@ -45,7 +45,7 @@ npm run typecheck      # Vérification TypeScript stricte
 npm test               # Suite de tests unitaires Vitest
 npm run build          # Build client + SSR + pré-rendu statique dans dist/
 npm run verify:dist    # Vérification de dist/ (bêta noindex, CSP, 404, assets)
-npm run check:urls     # Contrôle HTTP des URLs officielles + --check-freshness
+npm run check:urls     # Contrôle strict local des 60 URLs officielles (--check-freshness, --freshness-only)
 ```
 
 ---
